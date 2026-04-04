@@ -33,10 +33,13 @@ const char* tzList[TZ_COUNT] = {
   "GST-4", "IST-5:30", "WIB-7", "CST-8", "JST-9", "AEST-10AEDT,M10.1.0,M4.1.0/3", "NZST-12NZDT,M9.5.0,M4.1.0/3", "<-03>3"
 };
 const char* tzNames[TZ_COUNT] = {
-  "Ukraine", "UK (London)", "Europe (CET)", "Israel", "US (East)", "US (Central)", "US (Mountain)", "US (West)", 
-  "UAE (Abu Dhabi)", "India", "Indonesia", "China", "Japan", "Australia", "New Zealand", "Brazil"
+  "Ukraine", "UK (London)", "Europe (CET)", "Israel", 
+  "US (East)", "US (Central)", "US (Mountain)", "US (West)", 
+  "UAE (Abu Dhabi)", "India", "Indonesia", "China", 
+  "Japan", "Australia", "New Zealand", "Brazil"
 };
 
+// Translation
 const char* msg_title[] = {"Розумна Годівниця", "Smart Fish Feeder"};
 const char* msg_time[] = {"Поточний час", "Current Time"};
 const char* msg_sched[] = {"Розклад годування", "Feeding Schedule"};
@@ -66,11 +69,7 @@ void handleFactoryReset() {
 void runFeeder() {
   feederServo.attach(SERVO_PIN);
   for (int i = 0; i < feedCycles; i++) {
-    feederServo.write(180); 
-    delay(1000);            
-    feederServo.write(90); 
-    delay(500);
-    yield();
+    feederServo.write(180); delay(1000); feederServo.write(90); delay(500); yield();
   }
   feederServo.detach();
 }
@@ -87,7 +86,6 @@ void setup() {
   EEPROM.write(100, ++resetCounter);
   EEPROM.commit();
   
-  Serial.printf("[SYSTEM] Boot count: %d\n", resetCounter);
   if (resetCounter >= 3) {
     EEPROM.write(100, 0); EEPROM.commit();
     handleFactoryReset();
@@ -100,10 +98,8 @@ void setup() {
   feedCycles = EEPROM.read(0); if (feedCycles == 0 || feedCycles > 10) feedCycles = 1;
   for (int i = 0; i < 5; i++) {
     int addr = 1 + (i * 3);
-    schedule[i].h = EEPROM.read(addr); 
-    schedule[i].m = EEPROM.read(addr + 1);
-    schedule[i].active = (EEPROM.read(addr + 2) == 1); 
-    schedule[i].lastFedDay = -1;
+    schedule[i].h = EEPROM.read(addr); schedule[i].m = EEPROM.read(addr + 1);
+    schedule[i].active = (EEPROM.read(addr + 2) == 1); schedule[i].lastFedDay = -1;
   }
   lang = EEPROM.read(16); if (lang > 1) lang = 0;
   tzIdx = EEPROM.read(17); if (tzIdx >= TZ_COUNT) tzIdx = 0;
@@ -114,8 +110,6 @@ void setup() {
       if (c == 0 || c == 0xFF) { www_pass[i] = 0; break; }
       www_pass[i] = c;
     }
-  } else {
-    strcpy(www_pass, "admin");
   }
 
   WiFiManager wifiManager;
@@ -125,81 +119,68 @@ void setup() {
   configTime(tzList[tzIdx], "pool.ntp.org", "time.nist.gov");
   csrf_token = os_random();
 
-  server.on("/", []() {
+  server.on("/", HTTP_GET, []() {
     if (!server.authenticate("admin", www_pass)) return server.requestAuthentication();
     handleRoot();
   });
-  server.on("/save", []() {
+  server.on("/save", HTTP_POST, []() {
     if (!server.authenticate("admin", www_pass)) return server.requestAuthentication();
-    if (server.arg("token").toInt() != (int)csrf_token) { server.send(403, "text/plain", "CSRF Token Invalid"); return; }
+    if (server.arg("token").toInt() != (int)csrf_token) { server.send(403, "text/plain", "CSRF Invalid"); return; }
     handleSave();
   });
-  server.on("/feed_now", []() {
+  server.on("/feed_now", HTTP_POST, []() {
     if (!server.authenticate("admin", www_pass)) return server.requestAuthentication();
-    if (server.arg("token").toInt() != (int)csrf_token) { server.send(403, "text/plain", "CSRF Token Invalid"); return; }
+    if (server.arg("token").toInt() != (int)csrf_token) { server.send(403, "text/plain", "CSRF Invalid"); return; }
     handleManualFeed();
   });
   server.begin();
-  Serial.println("[SYSTEM] Ready.");
 }
 
 void loop() {
   server.handleClient();
   time_t now = time(nullptr);
   struct tm* ptm = localtime(&now);
-
   if (ptm->tm_year > 70) {
     for (int i = 0; i < 5; i++) {
-      if (schedule[i].active) {
-        if (ptm->tm_hour == schedule[i].h && ptm->tm_min == schedule[i].m) {
-          if (schedule[i].lastFedDay != ptm->tm_mday) {
-            runFeeder();
-            schedule[i].lastFedDay = ptm->tm_mday;
-            Serial.printf("[EVENT] Slot %d fired\n", i+1);
-          }
-        }
+      if (schedule[i].active && ptm->tm_hour == schedule[i].h && ptm->tm_min == schedule[i].m && schedule[i].lastFedDay != ptm->tm_mday) {
+        runFeeder(); schedule[i].lastFedDay = ptm->tm_mday;
       }
     }
   } else if (millis() - lastNTPCheck > 60000) {
-    Serial.println("[WARN] NTP not synced. Feeding suspended.");
-    lastNTPCheck = millis();
+    Serial.println("[WARN] NTP sync pending..."); lastNTPCheck = millis();
   }
 }
 
 void handleRoot() {
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/html; charset=utf-8", "");
-  
-  server.sendContent("<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'>");
-  server.sendContent("<style>body{font-family:sans-serif; text-align:center; background:#f4f4f4; margin:0; padding:10px;} .card{background:white; padding:20px; border-radius:10px; display:inline-block; max-width:400px; width:100%; box-shadow:0 4px 8px rgba(0,0,0,0.1);} .btn{display:inline-block; background:#4CAF50; color:white; padding:12px; text-decoration:none; border-radius:5px; margin:5px; border:none; cursor:pointer; font-size:16px;} .row{margin:10px 0; border-bottom:1px solid #eee; padding-bottom:5px; text-align:left;} label{font-weight:bold; display:inline-block; width:120px;}</style></head><body>");
-  
+  server.sendContent("<html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><style>body{font-family:sans-serif; text-align:center; background:#f4f4f4; margin:0; padding:10px;} .card{background:white; padding:20px; border-radius:10px; display:inline-block; max-width:400px; width:100%; box-shadow:0 4px 8px rgba(0,0,0,0.1);} .btn{display:inline-block; background:#4CAF50; color:white; padding:12px; text-decoration:none; border-radius:5px; margin:5px; border:none; cursor:pointer; font-size:16px;} .row{margin:10px 0; border-bottom:1px solid #eee; padding-bottom:5px; text-align:left;} label{font-weight:bold; display:inline-block; width:120px;}</style></head><body>");
   server.sendContent("<div class='card'><h2>" + String(msg_title[lang]) + "</h2>");
   
-  time_t now = time(nullptr);
-  struct tm* ptm = localtime(&now);
-  String timeStr = (ptm->tm_year > 70) ? String(ptm->tm_hour < 10 ? "0":"") + String(ptm->tm_hour) + ":" + (ptm->tm_min < 10 ? "0":"") + String(ptm->tm_min) + ":" + (ptm->tm_sec < 10 ? "0":"") + String(ptm->tm_sec) : String(msg_sync[lang]);
+  time_t now = time(nullptr); struct tm* ptm = localtime(&now);
+  char tBuf[16];
+  if (ptm->tm_year > 70) snprintf(tBuf, sizeof(tBuf), "%02d:%02d:%02d", ptm->tm_hour, ptm->tm_min, ptm->tm_sec);
+  else snprintf(tBuf, sizeof(tBuf), "%s", msg_sync[lang]);
   
-  server.sendContent("<p>" + String(msg_time[lang]) + ": <b style='color:#2196F3; font-size:1.2em;'>" + timeStr + "</b></p>");
-  server.sendContent("<form action='/save'><input type='hidden' name='token' value='" + String(csrf_token) + "'>");
+  server.sendContent("<p>" + String(msg_time[lang]) + ": <b style='color:#2196F3; font-size:1.2em;'>" + String(tBuf) + "</b></p>");
+  server.sendContent("<form action='/save' method='POST'><input type='hidden' name='token' value='" + String(csrf_token) + "'>");
   server.sendContent("<b>" + String(msg_sched[lang]) + ":</b><br>");
   
   for (int i = 0; i < 5; i++) {
-    String val = schedule[i].active ? (schedule[i].h < 10 ? "0" : "") + String(schedule[i].h) + ":" + (schedule[i].m < 10 ? "0" : "") + String(schedule[i].m) : "";
-    server.sendContent("<div class='row'><label>" + String(msg_slot[lang]) + " " + String(i+1) + ":</label><input type='time' name='t" + String(i) + "' value='" + val + "'></div>");
+    char vBuf[8] = "";
+    if (schedule[i].active) snprintf(vBuf, sizeof(vBuf), "%02d:%02d", schedule[i].h, schedule[i].m);
+    server.sendContent("<div class='row'><label>" + String(msg_slot[lang]) + " " + String(i+1) + ":</label><input type='time' name='t" + String(i) + "' value='" + String(vBuf) + "'></div>");
   }
   
   server.sendContent("<div class='row'><label>" + String(msg_portions[lang]) + ":</label><input type='number' name='c' min='1' max='10' value='" + String(feedCycles) + "' style='width:60px;'></div>");
   server.sendContent("<div class='row'><label>" + String(msg_lang[lang]) + ":</label><select name='l'><option value='0' " + String(lang==0?"selected":"") + ">UA</option><option value='1' " + String(lang==1?"selected":"") + ">EN</option></select></div>");
-  
   server.sendContent("<div class='row'><label>" + String(msg_tz[lang]) + ":</label><select name='z' style='max-width:180px;'>");
-  for(int i=0; i<TZ_COUNT; i++) {
-    server.sendContent("<option value='" + String(i) + "' " + String(tzIdx==i?"selected":"") + ">" + String(tzNames[i]) + "</option>");
-  }
+  for(int i=0; i<TZ_COUNT; i++) server.sendContent("<option value='" + String(i) + "' " + String(tzIdx==i?"selected":"") + ">" + String(tzNames[i]) + "</option>");
   server.sendContent("</select></div>");
-  
   server.sendContent("<div class='row'><label>" + String(msg_pass[lang]) + ":</label><input type='password' name='p' placeholder='********'></div>");
   server.sendContent("<br><input type='submit' class='btn' value='" + String(msg_save[lang]) + "'></form>");
-  server.sendContent("<hr><a href='/feed_now?token=" + String(csrf_token) + "' class='btn' style='background:#2196F3;'>" + String(msg_feednow[lang]) + "</a>");
+  
+  server.sendContent("<hr><form action='/feed_now' method='POST'><input type='hidden' name='token' value='" + String(csrf_token) + "'><input type='submit' class='btn' style='background:#2196F3;' value='" + String(msg_feednow[lang]) + "'></form>");
   server.sendContent("</div><p style='font-size:0.8em; color:#666;'>" + String(msg_hint[lang]) + "</p></body></html>");
   server.sendContent("");
 }
@@ -208,11 +189,9 @@ void handleSave() {
   feedCycles = server.arg("c").toInt(); lang = server.arg("l").toInt(); tzIdx = server.arg("z").toInt();
   String newPass = server.arg("p");
   if (newPass.length() >= 4 && newPass.length() < 32) {
-    newPass.toCharArray(www_pass, 32);
-    EEPROM.write(19, 0xAA); 
+    newPass.toCharArray(www_pass, 32); EEPROM.write(19, 0xAA); 
     for (int i = 0; i < 32; i++) EEPROM.write(20 + i, (i < newPass.length()) ? www_pass[i] : 0);
   }
-
   EEPROM.write(0, feedCycles); EEPROM.write(16, lang); EEPROM.write(17, tzIdx);
   for (int i = 0; i < 5; i++) {
     String t = server.arg("t" + String(i)); int addr = 1 + (i * 3);
@@ -222,11 +201,9 @@ void handleSave() {
     } else {
       schedule[i].active = false; EEPROM.write(addr+2, 0);
     }
-    schedule[i].lastFedDay = -1; // Allow feeding today if time matches
+    schedule[i].lastFedDay = -1;
   }
-  EEPROM.commit();
-  configTime(tzList[tzIdx], "pool.ntp.org", "time.nist.gov");
-  
+  EEPROM.commit(); configTime(tzList[tzIdx], "pool.ntp.org", "time.nist.gov");
   String msg = "<html><head><meta charset='UTF-8'></head><body style='text-align:center; font-family:sans-serif;'><h3>" + String(msg_success[lang]) + "</h3><a href='/' style='text-decoration:none; color:#2196F3;'>" + String(msg_back[lang]) + "</a></body></html>";
   server.send(200, "text/html; charset=utf-8", msg);
 }
