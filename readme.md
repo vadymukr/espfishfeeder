@@ -1,80 +1,67 @@
-# 🐟 Smart Fish Feeder (ESP8266 + SG90)
+# 🐟 Smart Fish Feeder (v3.3.4-htmx)
 
-A universal, standalone automatic fish feeder based on the **Wemos D1 Mini (ESP8266)** and **SG90 Servo**. 
-This project is designed to work both with and without an internet connection, featuring a web-based GUI for configuration.
+A robust, feature-rich automatic fish feeder powered by **ESP8266** and an **SG90 Servo**. 
+This project provides a professional-grade solution for aquarium automation, focusing on long-term reliability, security, and a modern user experience.
 
-## 🌟 Features
-* **WiFiManager:** No need to hardcode WiFi credentials. Connect via a captive portal.
-* **Offline Mode:** Works without internet using internal `millis()` timers.
-* **Web Interface:** Configure feeding intervals and portion sizes from any browser.
-* **Persistence:** Saves your schedule to EEPROM so it survives power outages.
-* **Universal Rotation:** Supports 360° continuous rotation or standard 180° servos.
-* **Manual Override:** "Feed Now" button in the web UI.
+## 🌟 Key Features
+*   **Modern HTMX Web UI:** Ultra-lightweight dashboard with real-time "Out-of-Band" updates. Status and time refresh every 2 seconds without a full page reload.
+*   **Precision Scheduling:** Support for up to **5 independent daily feeding slots** with minute-level precision.
+*   **Smart Timekeeping:** Automatic time synchronization via NTP (pool.ntp.org) with support for 16 timezones and automatic DST handling.
+*   **Hardware Safety Watchdog:** A 60-second safety timeout stops the motor and detaches the servo if a cycle takes too long, preventing overfeeding or mechanical damage.
+*   **Structured Persistence:** Configuration is stored in EEPROM with XOR checksums to detect and recover from data corruption.
+*   **Security First:** 
+    *   **CSRF Protection:** Anti-forgery tokens for all state-changing requests.
+    *   **Brute-force Protection:** Exponential backoff on failed login attempts.
+    *   **Safe Handling:** Secure memory management for passwords and inputs.
+*   **Network Discovery:** 
+    *   **mDNS:** Access via `http://fishfeeder.local`.
+    *   **UDP Discovery:** Custom discovery protocol on port 8266 for integration with external scripts.
+*   **Factory Reset:** A unique "triple-reboot" mechanism (reboot 3 times within 2 seconds) wipes settings and WiFi credentials.
+*   **Multi-language:** Built-in support for English and Ukrainian.
 
 ---
 
 ## 🛠 Hardware Required
-* **Microcontroller:** Wemos D1 Mini (or any ESP8266).
-* **Actuator:** SG90 Servo Motor.
-* **Power:** 5V Micro USB power supply.
-* **Optional:** 100uF - 470uF Capacitor (to prevent brownouts during servo movement).
-
-
+*   **Microcontroller:** Wemos D1 Mini (or any ESP8266).
+*   **Actuator:** SG90 Servo Motor (180° standard or 360° continuous).
+*   **Power:** 5V Micro USB. 
+    *   *Tip:* Add a 470uF capacitor across 5V and GND if the ESP resets during motor startup.
 
 ### Wiring Diagram
 | SG90 Servo | Wemos D1 Mini |
 | :--- | :--- |
 | Brown (GND) | GND |
 | Red (VCC) | 5V / VIN |
-| Orange (Signal) | D4 (GPIO2) |
+| Orange (Signal) | D2 (GPIO4) |
 
 ---
 
-## 🚀 How to Use
+## 🚀 Getting Started
 
-### 1. Initial Setup (First Run)
-1. Power on the device.
-2. Search for a WiFi network named **"FishFeeder_Setup"** on your smartphone.
-3. Connect (Default password: none, or as set in code).
-4. A configuration page will pop up. Select your home WiFi and enter the password. 
-   * *Note: If you want to use it strictly offline, wait 3 minutes or click "Exit" in the portal.*
+### 1. Installation
+1.  Install the **Arduino IDE**.
+2.  Add ESP8266 Board support (File > Preferences > Additional Boards Manager URLs: `http://arduino.esp8266.com/stable/package_esp8266com_index.json`).
+3.  Install libraries via Library Manager: `WiFiManager`, `Servo`.
+4.  Open `fishfeeder.ino` and upload to your board.
 
-### 2. Configuring the Schedule
-1. Open your browser and go to the device's IP address (e.g., `192.168.1.50` or `192.168.4.1` if in AP mode).
-2. Set the **Feeding Interval** (e.g., every 3, 6, 12, or 24 hours).
-3. Set the **Portions** (number of rotations/cycles).
-4. Click **Save**. The timer starts counting from the moment you hit save.
-
-### 3. Changing WiFi Networks
-If you move the feeder or change your router:
-* The device will automatically open the Setup Portal if it can't find the old network.
-* Alternatively, click the **"Reset WiFi"** button at the bottom of the web interface.
+### 2. Initial Setup
+1.  On first boot, connect to the **"FishFeeder_AP"** WiFi network on your phone.
+2.  Follow the portal instructions to connect the feeder to your home WiFi.
+3.  Navigate to `http://fishfeeder.local` in your browser.
+4.  **Default Password:** `admin`
 
 ---
 
-## 💻 Software Installation
-1. Install **Arduino IDE**.
-2. Add ESP8266 Board support (File > Preferences > Additional Boards Manager URLs).
-3. Install the following libraries via **Library Manager**:
-   * `WiFiManager` (by Tablatronix)
-   * `Servo`
-4. Copy the provided code, select **Lolin (Wemos) D1 R2 & mini**, and click **Upload**.
+## ⚙️ Technical Details
+*   **Web Engine:** Uses `ESP8266WebServer` with manual chunked encoding management to support high-frequency HTMX polling without memory leaks.
+*   **State Machine:** The feeder logic is strictly non-blocking. It uses a 3-step state machine (`START` -> `OPEN` -> `CLOSE`) synchronized with `millis()`, allowing the web server to handle requests while the fish are being fed.
+*   **Memory Management:** Heavily optimized to prevent heap fragmentation. Most HTML fragments are served directly from PROGMEM using `sendContent_P`.
+
+## 🐍 Debugging & Integration
+A Python script `debug_feeder.py` is included to demonstrate automated device discovery on a local network.
+```bash
+python3 debug_feeder.py
+```
 
 ---
-
-## ⚙️ Logic Explained
-* **Timekeeping:** Instead of an RTC module, the system uses the internal `millis()` counter. It calculates the difference between the current time and the last feeding time.
-* **Servo Control:** * `servo.write(180)` starts the rotation.
-    * `delay(1000)` determines the duration of one rotation (adjust this based on your feeder's physical design).
-    * `servo.write(90)` stops the motor.
-* **EEPROM:** Configuration is stored in addresses 0 (Interval), 1 (Portions), and 2 (WiFi Config).
-
----
-
-## ⚠️ Important Notes
-* **Power:** Servo motors can cause voltage spikes. If the ESP8266 restarts every time it tries to feed, add a capacitor across the 5V and GND pins.
-* **Precision:** Internal clocks may drift by a few seconds per day. For fish feeding, this is negligible.
-
----
-
 **Happy Fish Keeping! 🐠**
