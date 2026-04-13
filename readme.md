@@ -5,6 +5,7 @@ This project provides a professional-grade solution for aquarium automation, foc
 
 ## 🌟 Key Features
 *   **Modern HTMX Web UI:** Ultra-lightweight dashboard with real-time "Out-of-Band" updates. Status and time refresh every 2 seconds without a full page reload.
+    ![Web GUI Screenshot](Images/GUI.jpeg)
 *   **Precision Scheduling:** Support for up to **5 independent daily feeding slots** with minute-level precision.
 *   **Smart Timekeeping:** Automatic time synchronization via NTP (pool.ntp.org) with support for 16 timezones and automatic DST handling.
 *   **Hardware Safety Watchdog:** A 60-second safety timeout stops the motor and detaches the servo if a cycle takes too long, preventing overfeeding or mechanical damage.
